@@ -1,88 +1,55 @@
-# Финальный проект: Kittygram в контейнерах
+# Kittygram
 
-Это стартовый репозиторий, а не готовое решение. Настройте Dockerfile бэкенда,
-Nginx, базу данных, volumes, Compose и GitHub Actions по заданию курса.
+Kittygram — приложение для публикации фотографий и достижений питомцев.
+Nginx обслуживает React, статику и медиа, а запросы к API и админке
+проксирует в Django/Gunicorn. Данные хранятся в PostgreSQL.
 
-## Новый формат задания
+## Настройка
 
-- Taski работает на `http://localhost:8000/`, Kittygram — на `http://localhost:8001/`.
-- У каждого проекта собственный gateway; публикуйте его порт только на
-  `127.0.0.1`. Базу данных и backend на хост публиковать не нужно.
-- В Django разрешите хосты `localhost` и `127.0.0.1`.
-- GitHub Actions проверяет приложения, собирает и публикует три образа:
-  `username/kittygram_backend`, `username/kittygram_frontend`,
-  `username/kittygram_gateway`. После публикации обновите контейнеры локально.
-- В `docker-compose.production.yml` используйте `image`, а не `build`.
-- Домен, HTTPS, SSH-ключ, общий публичный IP, Telegram-уведомление о деплое
-  и `EDU_PROVISIONING_ID` не требуются. Удалённый CD — только теория.
+Скопируйте `.env.example` в `.env` и заполните
+`POSTGRES_PASSWORD` и `SECRET_KEY` своими значениями. Для запуска готовых
+образов также укажите `DOCKERHUB_USERNAME`. `.env` исключён из Git.
 
-## Подготовка автотестов
+| Переменная | Назначение |
+| --- | --- |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Имя базы, пользователь и пароль |
+| `DB_HOST`, `DB_PORT` | Адрес PostgreSQL внутри Compose, по умолчанию `db:5432` |
+| `SECRET_KEY` | Секретный ключ Django |
+| `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | Режим отладки и разрешённые хосты через запятую |
+| `DOCKERHUB_USERNAME` | Владелец образов на Docker Hub |
 
-Используйте Python 3.10 или новее. Из корня репозитория:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r tests/requirements.txt
-cp tests.yml.example tests.yml
-```
-
-В PowerShell активируйте окружение командой `.venv\Scripts\Activate.ps1`.
-В `tests.yml` замените логины GitHub и Docker Hub на свои, оставьте локальные
-адреса или укажите свои порты. Названия `kittygram_domain` и `taski_domain`
-сохранены для совместимости, но теперь это локальные HTTP-адреса.
-YAML-комментарии и кавычки поддерживаются. Данные доступа и секреты не нужны.
-
-Скопируйте актуальный `.github/workflows/main.yml` в `kittygram_workflow.yml`.
-Оба файла должны описывать один и тот же workflow.
-
-## Три группы проверок
-
-**Файлы и конфигурация, без запущенных приложений и без сети:**
+## Запуск из исходников
 
 ```bash
-python -m pytest -m "not local and not dockerhub"
+docker compose up -d --build
+docker compose exec backend python manage.py migrate
+docker compose exec backend python manage.py collectstatic --noinput
+docker compose ps -a
 ```
 
-Эту группу можно запускать в GitHub Actions. Она не заменяет тесты приложений.
-Для тестов Django установите `backend/requirements.txt` и из `backend/`
-запустите `python manage.py test`. Тесты фронтенда запускаются отдельно
-командой `CI=true npm test -- --watchAll=false` из `frontend/` после `npm ci`.
+Приложение доступно на http://localhost:8001/, админка —
+на http://localhost:8001/admin/. Сервис `frontend` копирует React-сборку
+в общий том и завершается с кодом 0. Для создания администратора выполните
+`docker compose exec backend python manage.py createsuperuser`.
 
-**Работа запущенных приложений, на компьютере студента:**
+## Публикация и запуск готовых образов
+
+Добавьте в Secrets репозитория `DOCKERHUB_USERNAME` и `DOCKERHUB_TOKEN`.
+Workflow запускает тесты Django и React. При пуше в `main` после успешных
+тестов он публикует три образа для AMD64 и ARM64.
 
 ```bash
-python -m pytest -m local
+docker compose stop
+docker compose -f docker-compose.production.yml pull
+docker compose -f docker-compose.production.yml up -d
+docker compose -f docker-compose.production.yml exec backend python manage.py migrate
+docker compose -f docker-compose.production.yml exec backend python manage.py collectstatic --noinput
+docker compose -f docker-compose.production.yml ps -a
 ```
 
-Сначала запустите оба проекта в контейнерах, выполните миграции и collectstatic.
-Проверяются фронтенды обоих проектов, JS и CSS админки Kittygram и его API.
-Запускайте pytest в той же ОС, где доступны эти localhost-адреса.
-В WSL/виртуальной машине localhost относится к этому окружению.
-Облачный раннер GitHub Actions не видит контейнеры на вашем компьютере:
-не запускайте там группу `local` без отдельного развёртывания приложений на раннере.
-
-**Публичные репозитории Docker Hub, после публикации образов:**
-
-```bash
-python -m pytest -m dockerhub
-```
-
-Эта проверка обращается к Docker Hub через интернет. Не запускайте её до
-первой публикации образов. Сетевая ошибка или лимит Docker Hub не означает
-ошибку локального приложения: проверьте сообщение и повторите позже.
-
-**Полная проверка:** `python -m pytest` — запускает все три группы, ничего
-не пропускает автоматически. Для неё нужны готовые файлы, оба работающих
-локальных проекта и опубликованные образы. Пустой стартовый шаблон не должен
-проходить эти проверки до выполнения задания.
-
-## Что проверить вручную
-
-Регистрация, вход, создание и редактирование котика, загрузка картинки;
-сохранность данных и медиа после `docker compose -f docker-compose.production.yml restart`;
-обновление из опубликованных образов. Не удаляйте volumes при проверке сохранности.
-В README своего решения опишите переменные окружения без значений секретов,
-команды запуска и обновления, локальные адреса и результаты проверки.
-Автотесты не подтверждают сохранность данных, сборку образов и успешность
-GitHub Actions: эти результаты нужно проверить отдельно.
+После запуска проверьте главную страницу, вход в админку и загрузку
+изображения. Для проверок из папки `tests/` создайте `tests.yml` из
+`tests.yml.example` с адресами и именами аккаунтов. Проверка структуры
+сравнивает имя образа буквально. Перед её запуском укажите свой логин
+Docker Hub в трёх значениях `image` production Compose либо прогоняйте
+проверку на конфигурации, полученной через `docker compose config`.
