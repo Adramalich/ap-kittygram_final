@@ -1,0 +1,25 @@
+name: Import Kittygram
+on:
+  push:
+    branches: [kittygram-import-1]
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'Adramalich/ap-kittygram_final'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply project files to main
+        run: |
+          unzip -q kittygram-docker-project.zip -d "$RUNNER_TEMP"
+          git switch -c import-main origin/main
+          for file in .env.example README.md backend/kittygram_backend/settings.py backend/requirements.txt docker-compose.yml frontend/.dockerignore nginx/nginx.conf backend/.dockerignore backend/Dockerfile docker-compose.production.yml kittygram_workflow.yml; do
+            cp "$RUNNER_TEMP/ap-kittygram_final/$file" "$file"
+          done
+          git add -- .env.example README.md backend/kittygram_backend/settings.py backend/requirements.txt docker-compose.yml frontend/.dockerignore nginx/nginx.conf backend/.dockerignore backend/Dockerfile docker-compose.production.yml kittygram_workflow.yml
+          git diff --cached --check
+          git -c user.name=Adramalich -c user.email=228426948+Adramalich@users.noreply.github.com commit -m 'Configure Kittygram containers and CI'
+          git push origin HEAD:main
